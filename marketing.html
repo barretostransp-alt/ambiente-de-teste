@@ -143,7 +143,7 @@ body.tema-claro .material-card{background:#F8FAFC!important;border-color:#E2E8F0
 
   <div class="sidebar-section">Planejamento</div>
   <div class="nav-item active" onclick="showView('campanhas')">
-    <i class="ti ti-speakerphone"></i>Campanhas
+    <i class="ti ti-speakerphone"></i>Tarefas
   </div>
   <div class="nav-item" onclick="showView('orcamento')">
     <i class="ti ti-cash"></i>Orçamento
@@ -162,7 +162,7 @@ body.tema-claro .material-card{background:#F8FAFC!important;border-color:#E2E8F0
 
 <div class="main">
   <div class="topbar">
-    <div class="topbar-title"><i class="ti ti-speakerphone" id="topbar-icon"></i><span id="topbar-title">Campanhas</span></div>
+    <div class="topbar-title"><i class="ti ti-speakerphone" id="topbar-icon"></i><span id="topbar-title">Tarefas</span></div>
     <div class="topbar-right">
       <button class="btn btn-ghost btn-sm" onclick="loadAllData()"><i class="ti ti-refresh" style="font-size:13px"></i> Atualizar</button>
     </div>
@@ -175,16 +175,16 @@ body.tema-claro .material-card{background:#F8FAFC!important;border-color:#E2E8F0
       <div class="panel">
         <div class="panel-header">
           <i class="ti ti-speakerphone" style="color:var(--gold)"></i>
-          <span class="panel-title">Calendário de Campanhas / Posts</span>
+          <span class="panel-title">Calendário de Marketing</span>
         </div>
         <div class="panel-body">
           <div style="overflow-x:auto"><table class="tbl" id="tbl-campanhas">
             <thead><tr>
-              <th>Tipo</th><th>Canal</th><th>Status</th>
+              <th>Tipo</th><th>Canal</th><th>Status</th><th>Aprovado por</th>
               <th>Data Planejada</th><th>Data Publicação</th>
               <th>Orçamento Previsto</th><th>Legenda</th><th>Anexo</th><th></th>
             </tr></thead>
-            <tbody id="campanhas-tbody"><tr><td colspan="9" class="tbl-empty"><span class="spinner"></span> Carregando…</td></tr></tbody>
+            <tbody id="campanhas-tbody"><tr><td colspan="10" class="tbl-empty"><span class="spinner"></span> Carregando…</td></tr></tbody>
           </table></div>
         </div>
       </div>
@@ -376,7 +376,7 @@ var db = { campanhas: [], gastos: [], materiais: [], leads: [] };
 var leadsCarregados = false;
 
 var VIEWS = {
-  campanhas:  { title:'Campanhas',  icon:'ti-speakerphone' },
+  campanhas:  { title:'Tarefas',  icon:'ti-speakerphone' },
   orcamento:  { title:'Orçamento',  icon:'ti-cash' },
   leads:      { title:'Leads',      icon:'ti-target-arrow' },
   biblioteca: { title:'Biblioteca', icon:'ti-photo' },
@@ -420,7 +420,7 @@ async function loadAllData() {
 /* ═══════════════════════════════════════
    CAMPANHAS
 ════════════════════════════════════════ */
-var TIPOS_CAMPANHA = ['Post','Campanha Paga','Evento','Conteúdo','Outro'];
+var TIPOS_CAMPANHA = ['Post','Campanha Paga','Evento','Conteúdo','Gráfica','Designer de Interior','Pessoas','Outro'];
 var CANAIS = ['Instagram','Facebook','Google Ads','Site','WhatsApp','E-mail','Evento','Outro'];
 var STATUS_CAMPANHA = ['Rascunho','Aprovada','Agendada','Publicada'];
 
@@ -502,6 +502,7 @@ function linhaCampanha_(c) {
     '<td><select class="form-input" id="camp-tipo-' + rowId + '" style="min-width:120px">' + selectOptions_(TIPOS_CAMPANHA, c.tipo) + '</select></td>' +
     '<td><select class="form-input" id="camp-canal-' + rowId + '" style="min-width:110px">' + selectOptions_(CANAIS, c.canal) + '</select></td>' +
     '<td><select class="form-input sel-status ' + classeStatus_(efetivo) + '" id="camp-status-' + rowId + '" style="min-width:110px" onchange="recolorirStatus_(\'' + rowId + '\')">' + selectOptions_(STATUS_CAMPANHA, c.status || 'Rascunho') + '</select></td>' +
+    '<td>' + (c.status === 'Aprovada' ? escHtml_(c.aprovado_por || '') : '<span class="txt-dim">—</span>') + '</td>' +
     '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px" onchange="recolorirStatus_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="date" id="camp-dpub-' + rowId + '" value="' + (c.data_publicacao || '') + '" style="min-width:130px" onchange="onDataPublicacaoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="number" step="0.01" id="camp-orc-' + rowId + '" value="' + (novo ? '' : Number(c.orcamento_previsto || 0)) + '" style="width:100px"></td>' +
@@ -517,7 +518,7 @@ function renderCampanhas() {
   var tbody = document.getElementById('campanhas-tbody');
   tbody.innerHTML = db.campanhas.length
     ? db.campanhas.map(linhaCampanha_).join('')
-    : '<tr><td colspan="9" class="tbl-empty">Nenhuma campanha cadastrada</td></tr>';
+    : '<tr><td colspan="10" class="tbl-empty">Nenhuma campanha cadastrada</td></tr>';
   atualizarSelectCampanhas_();
 }
 
@@ -543,6 +544,7 @@ async function criarCampanha() {
     orcamento_previsto: parseFloat(document.getElementById('camp-orc-novo').value) || 0,
     obs: document.getElementById('camp-obs-novo').value.trim(),
   };
+  if (payload.status === 'Aprovada') payload.aprovado_por = localStorage.getItem('barretos_nome') || '';
   try {
     var r = await apiFetch(API_MKT + '/campanhas', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     if (!r.ok) { var j = await r.json().catch(function(){ return {}; }); alert('Erro ao criar campanha: ' + (j.error || '')); return; }
@@ -565,6 +567,14 @@ async function salvarCampanha(id) {
     orcamento_previsto: parseFloat(document.getElementById('camp-orc-' + id).value) || 0,
     obs: document.getElementById('camp-obs-' + id).value.trim(),
   };
+  var original = db.campanhas.find(function(x){ return x.id === id; });
+  var statusOriginal = original ? original.status : null;
+  if (payload.status === 'Aprovada') {
+    if (statusOriginal !== 'Aprovada') payload.aprovado_por = localStorage.getItem('barretos_nome') || '';
+    // já estava Aprovada: mantém o aprovador original, não sobrescreve.
+  } else {
+    payload.aprovado_por = null;
+  }
   try {
     var r = await apiFetch(API_MKT + '/campanhas/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     if (!r.ok) { var j = await r.json().catch(function(){ return {}; }); alert('Erro ao salvar campanha: ' + (j.error || '')); return; }
