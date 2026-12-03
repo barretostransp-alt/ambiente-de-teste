@@ -120,6 +120,11 @@ select.form-input option{background:var(--surface2);color:var(--txt)}
 .sel-status.st-atrasada{background:var(--red-dim);border-color:var(--red-border);color:var(--red)}
 .sel-status.st-aprovada option, .sel-status.st-agendada option, .sel-status.st-publicada option, .sel-status.st-atrasada option{background:var(--surface2);color:var(--txt)}
 .anexo-link{font-size:11px;color:var(--gold);text-decoration:underline;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
+.save-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;margin-right:4px;vertical-align:middle;transition:opacity .4s;font-size:11px}
+.save-badge:empty{margin-right:0;width:0}
+.save-badge.saving{background:var(--blue-dim);color:var(--blue)}
+.save-badge.saved{background:var(--green-dim);color:var(--green)}
+.save-badge.error{background:var(--red-dim);color:var(--red)}
 </style>
 <style>
 body.tema-claro{--bg:#F0F2F5;--surface:#FFFFFF;--border:#E2E6ED;--txt:#111827;--txt-dim:#6B7280;--txt-muted:#9CA3AF;--gold:#D97706;--green:#059669;--blue:#2563EB;--orange:#EA580C;--red:#DC2626;--yellow:#CA8A04;--gold-dim:rgba(217,119,6,.10);}
@@ -476,6 +481,97 @@ function onDataPublicacaoChange_(rowId) {
   var dpub = document.getElementById('camp-dpub-' + rowId).value;
   if (dpub) document.getElementById('camp-status-' + rowId).value = 'Publicada';
   recolorirStatus_(rowId);
+  autoSalvarCampanha_(rowId);
+}
+
+function onCampoChange_(rowId) {
+  recolorirStatus_(rowId);
+  autoSalvarCampanha_(rowId);
+}
+
+function showSaveBadge_(rowId, state) {
+  var badge = document.getElementById('camp-badge-' + rowId);
+  if (!badge) return;
+  badge.className = 'save-badge ' + state;
+  badge.innerHTML = state === 'saving' ? '<span class="spinner" style="width:9px;height:9px;border-width:1.5px"></span>'
+                   : state === 'saved'  ? '<i class="ti ti-check"></i>'
+                   :                      '<i class="ti ti-alert-triangle"></i>';
+  if (state !== 'saving') setTimeout(function(){
+    badge.style.opacity = '0';
+    setTimeout(function(){ if (badge) { badge.className = 'save-badge'; badge.innerHTML = ''; badge.style.opacity = ''; } }, 400);
+  }, 2000);
+}
+
+// Linha "novo" ainda sem nenhum campo tocado — evita criar campanha
+// fantasma só porque o usuário clicou e saiu de um input sem digitar nada.
+function linhaNovaVazia_(rowId) {
+  if (rowId !== 'novo') return false;
+  return document.getElementById('camp-tipo-novo').value === TIPOS_CAMPANHA[0] &&
+    document.getElementById('camp-canal-novo').value === CANAIS[0] &&
+    document.getElementById('camp-status-novo').value === 'Rascunho' &&
+    !document.getElementById('camp-dplan-novo').value &&
+    !document.getElementById('camp-dpub-novo').value &&
+    !document.getElementById('camp-orc-novo').value &&
+    !document.getElementById('camp-obs-novo').value.trim();
+}
+
+function campanhaPayloadMudou_(payload, original) {
+  if (!original) return true;
+  return payload.tipo !== (original.tipo || '') ||
+    payload.canal !== (original.canal || '') ||
+    payload.status !== (original.status || 'Rascunho') ||
+    payload.data_planejada !== (original.data_planejada || null) ||
+    payload.data_publicacao !== (original.data_publicacao || null) ||
+    Number(payload.orcamento_previsto) !== Number(original.orcamento_previsto || 0) ||
+    payload.obs !== (original.obs || '');
+}
+
+async function autoSalvarCampanha_(rowId) {
+  if (linhaNovaVazia_(rowId)) return;
+  var tipo = document.getElementById('camp-tipo-' + rowId).value;
+  var canal = document.getElementById('camp-canal-' + rowId).value;
+  var dplan = document.getElementById('camp-dplan-' + rowId).value || null;
+  var dpub = document.getElementById('camp-dpub-' + rowId).value || null;
+  var payload = {
+    nome: gerarNomeCampanha_(tipo, canal, dplan),
+    tipo: tipo,
+    canal: canal,
+    status: dpub ? 'Publicada' : document.getElementById('camp-status-' + rowId).value,
+    data_planejada: dplan,
+    data_publicacao: dpub,
+    orcamento_previsto: parseFloat(document.getElementById('camp-orc-' + rowId).value) || 0,
+    obs: document.getElementById('camp-obs-' + rowId).value.trim(),
+  };
+  var original = rowId === 'novo' ? null : db.campanhas.find(function(x){ return x.id === rowId; });
+  if (rowId !== 'novo' && !campanhaPayloadMudou_(payload, original)) return;
+  var statusOriginal = original ? original.status : null;
+  if (payload.status === 'Aprovada') {
+    if (statusOriginal !== 'Aprovada') payload.aprovado_por = localStorage.getItem('barretos_nome') || '';
+    // já estava Aprovada: mantém o aprovador original, não sobrescreve.
+  } else {
+    payload.aprovado_por = null;
+  }
+  showSaveBadge_(rowId, 'saving');
+  try {
+    if (rowId === 'novo') {
+      var rNovo = await apiFetch(API_MKT + '/campanhas', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+      if (!rNovo.ok) { showSaveBadge_(rowId, 'error'); return; }
+      await loadAllData();
+      return;
+    }
+    var r = await apiFetch(API_MKT + '/campanhas/' + rowId, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    if (!r.ok) { showSaveBadge_(rowId, 'error'); return; }
+    var registro = await r.json();
+    var idx = db.campanhas.findIndex(function(x){ return x.id === rowId; });
+    if (idx !== -1) db.campanhas[idx] = Object.assign({}, db.campanhas[idx], registro);
+    recolorirStatus_(rowId);
+    var aprovCell = document.getElementById('camp-aprov-' + rowId);
+    if (aprovCell) aprovCell.innerHTML = registro.status === 'Aprovada' ? escHtml_(registro.aprovado_por || '') : '<span class="txt-dim">—</span>';
+    atualizarSelectCampanhas_();
+    renderOrcamento();
+    if (leadsCarregados) renderLeads();
+    showSaveBadge_(rowId, 'saved');
+  } catch (e) { showSaveBadge_(rowId, 'error'); }
 }
 
 function anexoCelula_(c, rowId, novo) {
@@ -499,17 +595,17 @@ function linhaCampanha_(c) {
   var rowId = id || 'novo';
   var efetivo = statusEfetivo_(c.status || 'Rascunho', c.data_planejada, c.data_publicacao);
   return '<tr id="camp-row-' + rowId + '">' +
-    '<td><select class="form-input" id="camp-tipo-' + rowId + '" style="min-width:120px">' + selectOptions_(TIPOS_CAMPANHA, c.tipo) + '</select></td>' +
-    '<td><select class="form-input" id="camp-canal-' + rowId + '" style="min-width:110px">' + selectOptions_(CANAIS, c.canal) + '</select></td>' +
-    '<td><select class="form-input sel-status ' + classeStatus_(efetivo) + '" id="camp-status-' + rowId + '" style="min-width:110px" onchange="recolorirStatus_(\'' + rowId + '\')">' + selectOptions_(STATUS_CAMPANHA, c.status || 'Rascunho') + '</select></td>' +
-    '<td>' + (c.status === 'Aprovada' ? escHtml_(c.aprovado_por || '') : '<span class="txt-dim">—</span>') + '</td>' +
-    '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px" onchange="recolorirStatus_(\'' + rowId + '\')"></td>' +
+    '<td><select class="form-input" id="camp-tipo-' + rowId + '" style="min-width:120px" onchange="autoSalvarCampanha_(\'' + rowId + '\')">' + selectOptions_(TIPOS_CAMPANHA, c.tipo) + '</select></td>' +
+    '<td><select class="form-input" id="camp-canal-' + rowId + '" style="min-width:110px" onchange="autoSalvarCampanha_(\'' + rowId + '\')">' + selectOptions_(CANAIS, c.canal) + '</select></td>' +
+    '<td><select class="form-input sel-status ' + classeStatus_(efetivo) + '" id="camp-status-' + rowId + '" style="min-width:110px" onchange="onCampoChange_(\'' + rowId + '\')">' + selectOptions_(STATUS_CAMPANHA, c.status || 'Rascunho') + '</select></td>' +
+    '<td id="camp-aprov-' + rowId + '">' + (c.status === 'Aprovada' ? escHtml_(c.aprovado_por || '') : '<span class="txt-dim">—</span>') + '</td>' +
+    '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px" onchange="onCampoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="date" id="camp-dpub-' + rowId + '" value="' + (c.data_publicacao || '') + '" style="min-width:130px" onchange="onDataPublicacaoChange_(\'' + rowId + '\')"></td>' +
-    '<td><input class="form-input" type="number" step="0.01" id="camp-orc-' + rowId + '" value="' + (novo ? '' : Number(c.orcamento_previsto || 0)) + '" style="width:100px"></td>' +
-    '<td><input class="form-input" id="camp-obs-' + rowId + '" value="' + (novo ? '' : (c.obs || '')) + '" placeholder="Legenda" style="min-width:110px"></td>' +
+    '<td><input class="form-input" type="number" step="0.01" id="camp-orc-' + rowId + '" value="' + (novo ? '' : Number(c.orcamento_previsto || 0)) + '" style="width:100px" onblur="autoSalvarCampanha_(\'' + rowId + '\')"></td>' +
+    '<td><input class="form-input" id="camp-obs-' + rowId + '" value="' + (novo ? '' : (c.obs || '')) + '" placeholder="Legenda" style="min-width:110px" onblur="autoSalvarCampanha_(\'' + rowId + '\')"></td>' +
     '<td>' + anexoCelula_(c, rowId, novo) + '</td>' +
     '<td style="white-space:nowrap">' +
-      '<button class="btn btn-ghost btn-sm" onclick="' + (novo ? 'criarCampanha()' : "salvarCampanha('" + id + "')") + '"><i class="ti ti-device-floppy" style="font-size:12px"></i></button>' +
+      '<span class="save-badge" id="camp-badge-' + rowId + '"></span>' +
       (novo ? '' : '<button class="btn btn-danger btn-sm" onclick="excluirCampanha(\'' + id + '\')"><i class="ti ti-trash" style="font-size:12px"></i></button>') +
     '</td></tr>';
 }
@@ -527,59 +623,6 @@ function adicionarLinhaCampanha() {
   var tbody = document.getElementById('campanhas-tbody');
   if (tbody.querySelector('.tbl-empty')) tbody.innerHTML = '';
   tbody.insertAdjacentHTML('beforeend', linhaCampanha_({}));
-}
-
-async function criarCampanha() {
-  var tipo = document.getElementById('camp-tipo-novo').value;
-  var canal = document.getElementById('camp-canal-novo').value;
-  var dplan = document.getElementById('camp-dplan-novo').value || null;
-  var dpub = document.getElementById('camp-dpub-novo').value || null;
-  var payload = {
-    nome: gerarNomeCampanha_(tipo, canal, dplan),
-    tipo: tipo,
-    canal: canal,
-    status: dpub ? 'Publicada' : document.getElementById('camp-status-novo').value,
-    data_planejada: dplan,
-    data_publicacao: dpub,
-    orcamento_previsto: parseFloat(document.getElementById('camp-orc-novo').value) || 0,
-    obs: document.getElementById('camp-obs-novo').value.trim(),
-  };
-  if (payload.status === 'Aprovada') payload.aprovado_por = localStorage.getItem('barretos_nome') || '';
-  try {
-    var r = await apiFetch(API_MKT + '/campanhas', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-    if (!r.ok) { var j = await r.json().catch(function(){ return {}; }); alert('Erro ao criar campanha: ' + (j.error || '')); return; }
-    await loadAllData();
-  } catch (e) { alert('Erro de conexão ao criar campanha.'); }
-}
-
-async function salvarCampanha(id) {
-  var tipo = document.getElementById('camp-tipo-' + id).value;
-  var canal = document.getElementById('camp-canal-' + id).value;
-  var dplan = document.getElementById('camp-dplan-' + id).value || null;
-  var dpub = document.getElementById('camp-dpub-' + id).value || null;
-  var payload = {
-    nome: gerarNomeCampanha_(tipo, canal, dplan),
-    tipo: tipo,
-    canal: canal,
-    status: dpub ? 'Publicada' : document.getElementById('camp-status-' + id).value,
-    data_planejada: dplan,
-    data_publicacao: dpub,
-    orcamento_previsto: parseFloat(document.getElementById('camp-orc-' + id).value) || 0,
-    obs: document.getElementById('camp-obs-' + id).value.trim(),
-  };
-  var original = db.campanhas.find(function(x){ return x.id === id; });
-  var statusOriginal = original ? original.status : null;
-  if (payload.status === 'Aprovada') {
-    if (statusOriginal !== 'Aprovada') payload.aprovado_por = localStorage.getItem('barretos_nome') || '';
-    // já estava Aprovada: mantém o aprovador original, não sobrescreve.
-  } else {
-    payload.aprovado_por = null;
-  }
-  try {
-    var r = await apiFetch(API_MKT + '/campanhas/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-    if (!r.ok) { var j = await r.json().catch(function(){ return {}; }); alert('Erro ao salvar campanha: ' + (j.error || '')); return; }
-    await loadAllData();
-  } catch (e) { alert('Erro de conexão ao salvar campanha.'); }
 }
 
 async function enviarAnexoCampanha(rowId) {
