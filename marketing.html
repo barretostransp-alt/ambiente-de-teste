@@ -15,7 +15,8 @@
   --txt:#E4E6F0; --txt-dim:#7B7F96; --txt-muted:#4A4E63;
   --red:#E24B4A; --red-dim:rgba(226,75,74,.12); --red-border:rgba(226,75,74,.3);
   --green:#2EBD85; --green-dim:rgba(46,189,133,.1); --green-border:rgba(46,189,133,.3);
-  --blue:#4A8FE8; --blue-dim:rgba(74,143,232,.1); --orange:#F5832A;
+  --blue:#4A8FE8; --blue-dim:rgba(74,143,232,.1); --blue-border:rgba(74,143,232,.3); --orange:#F5832A;
+  --yellow:#EAB308; --yellow-dim:rgba(234,179,8,.12); --yellow-border:rgba(234,179,8,.3);
   --radius:8px; --radius-lg:12px; --sidebar-w:220px;
   font-family:'Barlow',sans-serif;
 }
@@ -112,9 +113,16 @@ select.form-input option{background:var(--surface2);color:var(--txt)}
 .material-tags{display:flex;flex-wrap:wrap;gap:4px}
 .material-actions{display:flex;gap:6px;margin-top:auto}
 .material-actions a, .material-actions button{flex:1;text-align:center;text-decoration:none}
+.sel-status{transition:background .15s,border-color .15s,color .15s}
+.sel-status.st-aprovada{background:var(--green-dim);border-color:var(--green-border);color:var(--green)}
+.sel-status.st-agendada{background:var(--yellow-dim);border-color:var(--yellow-border);color:var(--yellow)}
+.sel-status.st-publicada{background:var(--blue-dim);border-color:var(--blue-border);color:var(--blue)}
+.sel-status.st-atrasada{background:var(--red-dim);border-color:var(--red-border);color:var(--red)}
+.sel-status.st-aprovada option, .sel-status.st-agendada option, .sel-status.st-publicada option, .sel-status.st-atrasada option{background:var(--surface2);color:var(--txt)}
+.anexo-link{font-size:11px;color:var(--gold);text-decoration:underline;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
 </style>
 <style>
-body.tema-claro{--bg:#F0F2F5;--surface:#FFFFFF;--border:#E2E6ED;--txt:#111827;--txt-dim:#6B7280;--txt-muted:#9CA3AF;--gold:#D97706;--green:#059669;--blue:#2563EB;--orange:#EA580C;--red:#DC2626;--gold-dim:rgba(217,119,6,.10);}
+body.tema-claro{--bg:#F0F2F5;--surface:#FFFFFF;--border:#E2E6ED;--txt:#111827;--txt-dim:#6B7280;--txt-muted:#9CA3AF;--gold:#D97706;--green:#059669;--blue:#2563EB;--orange:#EA580C;--red:#DC2626;--yellow:#CA8A04;--gold-dim:rgba(217,119,6,.10);}
 body.tema-claro .topbar{background:#111827!important;border-bottom-color:#1F2937!important}
 body.tema-claro .topbar *{color:#E5E7EB!important}
 body.tema-claro .tbl th{background:#F8FAFC!important;color:#374151!important;border-color:#E5E7EB!important}
@@ -172,11 +180,11 @@ body.tema-claro .material-card{background:#F8FAFC!important;border-color:#E2E8F0
         <div class="panel-body">
           <div style="overflow-x:auto"><table class="tbl" id="tbl-campanhas">
             <thead><tr>
-              <th>Nome</th><th>Tipo</th><th>Canal</th><th>Status</th>
-              <th>Data Planejada</th><th>Data Publicação</th><th>Responsável</th>
-              <th>Orçamento Previsto</th><th>Obs</th><th></th>
+              <th>Tipo</th><th>Canal</th><th>Status</th>
+              <th>Data Planejada</th><th>Data Publicação</th>
+              <th>Orçamento Previsto</th><th>Legenda</th><th>Anexo</th><th></th>
             </tr></thead>
-            <tbody id="campanhas-tbody"><tr><td colspan="10" class="tbl-empty"><span class="spinner"></span> Carregando…</td></tr></tbody>
+            <tbody id="campanhas-tbody"><tr><td colspan="9" class="tbl-empty"><span class="spinner"></span> Carregando…</td></tr></tbody>
           </table></div>
         </div>
       </div>
@@ -412,7 +420,7 @@ async function loadAllData() {
 /* ═══════════════════════════════════════
    CAMPANHAS
 ════════════════════════════════════════ */
-var TIPOS_CAMPANHA = ['Post','Campanha Paga','Evento','E-mail Marketing','Outro'];
+var TIPOS_CAMPANHA = ['Post','Campanha Paga','Evento','Conteúdo','Outro'];
 var CANAIS = ['Instagram','Facebook','Google Ads','Site','WhatsApp','E-mail','Evento','Outro'];
 var STATUS_CAMPANHA = ['Rascunho','Aprovada','Agendada','Publicada'];
 
@@ -420,20 +428,85 @@ function selectOptions_(lista, atual) {
   return lista.map(function(v){ return '<option value="' + v + '"' + (v === atual ? ' selected' : '') + '>' + v + '</option>'; }).join('');
 }
 
+function escHtml_(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) {
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch];
+  });
+}
+
+// Nome não é mais editado na tela (coluna removida) — mas a tabela no banco
+// exige o campo (e Orçamento/Leads ainda mostram esse texto como rótulo da
+// campanha), então ele é gerado sozinho a partir de Tipo/Canal/Data a cada
+// criação/edição.
+function gerarNomeCampanha_(tipo, canal, dataPlanejada) {
+  var base = [tipo, canal].filter(Boolean).join(' — ') || 'Campanha';
+  if (dataPlanejada) base += ' (' + new Date(dataPlanejada + 'T00:00:00').toLocaleDateString('pt-BR') + ')';
+  return base;
+}
+
+// Status "Atrasada" não é um valor do dropdown (não existe na constraint do
+// banco) — é só visual: dispara quando passou a Data Planejada sem a
+// campanha estar publicada. Preencher a Data de Publicação conta como
+// "já publicada" mesmo que o campo Status ainda não tenha sido trocado.
+function statusEfetivo_(status, dataPlanejada, dataPublicacao) {
+  if (dataPublicacao || status === 'Publicada') return 'Publicada';
+  if (dataPlanejada) {
+    var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    if (hoje > new Date(dataPlanejada + 'T00:00:00')) return 'Atrasada';
+  }
+  return status || 'Rascunho';
+}
+
+function classeStatus_(statusEfetivo) {
+  if (statusEfetivo === 'Aprovada') return 'st-aprovada';
+  if (statusEfetivo === 'Agendada') return 'st-agendada';
+  if (statusEfetivo === 'Publicada') return 'st-publicada';
+  if (statusEfetivo === 'Atrasada') return 'st-atrasada';
+  return '';
+}
+
+function recolorirStatus_(rowId) {
+  var sel = document.getElementById('camp-status-' + rowId);
+  var dplan = document.getElementById('camp-dplan-' + rowId).value;
+  var dpub = document.getElementById('camp-dpub-' + rowId).value;
+  sel.className = 'form-input sel-status ' + classeStatus_(statusEfetivo_(sel.value, dplan, dpub));
+}
+
+function onDataPublicacaoChange_(rowId) {
+  var dpub = document.getElementById('camp-dpub-' + rowId).value;
+  if (dpub) document.getElementById('camp-status-' + rowId).value = 'Publicada';
+  recolorirStatus_(rowId);
+}
+
+function anexoCelula_(c, rowId, novo) {
+  if (novo) return '<span class="txt-dim" style="font-size:11px">Salve a campanha primeiro</span>';
+  var inputFile = '<input type="file" id="camp-anexo-file-' + rowId + '" style="display:none" onchange="enviarAnexoCampanha(\'' + rowId + '\')">';
+  if (c.anexo_storage_path) {
+    return inputFile +
+      '<div style="display:flex;align-items:center;gap:6px">' +
+        '<a class="anexo-link" href="' + escHtml_(c.anexo_url || '#') + '" target="_blank" rel="noopener" title="' + escHtml_(c.anexo_nome || '') + '">' + escHtml_(c.anexo_nome || 'arquivo') + '</a>' +
+        '<button class="btn btn-ghost btn-sm" title="Substituir" onclick="document.getElementById(\'camp-anexo-file-' + rowId + '\').click()"><i class="ti ti-replace" style="font-size:11px"></i></button>' +
+        '<button class="btn btn-danger btn-sm" title="Remover" onclick="excluirAnexoCampanha(\'' + rowId + '\')"><i class="ti ti-trash" style="font-size:11px"></i></button>' +
+      '</div>';
+  }
+  return inputFile +
+    '<button class="btn btn-ghost btn-sm" onclick="document.getElementById(\'camp-anexo-file-' + rowId + '\').click()"><i class="ti ti-paperclip" style="font-size:12px"></i> Anexar</button>';
+}
+
 function linhaCampanha_(c) {
   var id = c.id || '';
   var novo = !id;
   var rowId = id || 'novo';
+  var efetivo = statusEfetivo_(c.status || 'Rascunho', c.data_planejada, c.data_publicacao);
   return '<tr id="camp-row-' + rowId + '">' +
-    '<td><input class="form-input" id="camp-nome-' + rowId + '" value="' + (novo ? '' : (c.nome || '')) + '" placeholder="Nome" style="min-width:130px"></td>' +
     '<td><select class="form-input" id="camp-tipo-' + rowId + '" style="min-width:120px">' + selectOptions_(TIPOS_CAMPANHA, c.tipo) + '</select></td>' +
     '<td><select class="form-input" id="camp-canal-' + rowId + '" style="min-width:110px">' + selectOptions_(CANAIS, c.canal) + '</select></td>' +
-    '<td><select class="form-input" id="camp-status-' + rowId + '" style="min-width:110px">' + selectOptions_(STATUS_CAMPANHA, c.status || 'Rascunho') + '</select></td>' +
-    '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px"></td>' +
-    '<td><input class="form-input" type="date" id="camp-dpub-' + rowId + '" value="' + (c.data_publicacao || '') + '" style="min-width:130px"></td>' +
-    '<td><input class="form-input" id="camp-resp-' + rowId + '" value="' + (novo ? '' : (c.responsavel || '')) + '" style="min-width:110px"></td>' +
+    '<td><select class="form-input sel-status ' + classeStatus_(efetivo) + '" id="camp-status-' + rowId + '" style="min-width:110px" onchange="recolorirStatus_(\'' + rowId + '\')">' + selectOptions_(STATUS_CAMPANHA, c.status || 'Rascunho') + '</select></td>' +
+    '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px" onchange="recolorirStatus_(\'' + rowId + '\')"></td>' +
+    '<td><input class="form-input" type="date" id="camp-dpub-' + rowId + '" value="' + (c.data_publicacao || '') + '" style="min-width:130px" onchange="onDataPublicacaoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="number" step="0.01" id="camp-orc-' + rowId + '" value="' + (novo ? '' : Number(c.orcamento_previsto || 0)) + '" style="width:100px"></td>' +
-    '<td><input class="form-input" id="camp-obs-' + rowId + '" value="' + (novo ? '' : (c.obs || '')) + '" style="min-width:110px"></td>' +
+    '<td><input class="form-input" id="camp-obs-' + rowId + '" value="' + (novo ? '' : (c.obs || '')) + '" placeholder="Legenda" style="min-width:110px"></td>' +
+    '<td>' + anexoCelula_(c, rowId, novo) + '</td>' +
     '<td style="white-space:nowrap">' +
       '<button class="btn btn-ghost btn-sm" onclick="' + (novo ? 'criarCampanha()' : "salvarCampanha('" + id + "')") + '"><i class="ti ti-device-floppy" style="font-size:12px"></i></button>' +
       (novo ? '' : '<button class="btn btn-danger btn-sm" onclick="excluirCampanha(\'' + id + '\')"><i class="ti ti-trash" style="font-size:12px"></i></button>') +
@@ -444,7 +517,7 @@ function renderCampanhas() {
   var tbody = document.getElementById('campanhas-tbody');
   tbody.innerHTML = db.campanhas.length
     ? db.campanhas.map(linhaCampanha_).join('')
-    : '<tr><td colspan="10" class="tbl-empty">Nenhuma campanha cadastrada</td></tr>';
+    : '<tr><td colspan="9" class="tbl-empty">Nenhuma campanha cadastrada</td></tr>';
   atualizarSelectCampanhas_();
 }
 
@@ -456,16 +529,17 @@ function adicionarLinhaCampanha() {
 }
 
 async function criarCampanha() {
-  var nome = document.getElementById('camp-nome-novo').value.trim();
-  if (!nome) { alert('Informe o nome da campanha.'); return; }
+  var tipo = document.getElementById('camp-tipo-novo').value;
+  var canal = document.getElementById('camp-canal-novo').value;
+  var dplan = document.getElementById('camp-dplan-novo').value || null;
+  var dpub = document.getElementById('camp-dpub-novo').value || null;
   var payload = {
-    nome: nome,
-    tipo: document.getElementById('camp-tipo-novo').value,
-    canal: document.getElementById('camp-canal-novo').value,
-    status: document.getElementById('camp-status-novo').value,
-    data_planejada: document.getElementById('camp-dplan-novo').value || null,
-    data_publicacao: document.getElementById('camp-dpub-novo').value || null,
-    responsavel: document.getElementById('camp-resp-novo').value.trim(),
+    nome: gerarNomeCampanha_(tipo, canal, dplan),
+    tipo: tipo,
+    canal: canal,
+    status: dpub ? 'Publicada' : document.getElementById('camp-status-novo').value,
+    data_planejada: dplan,
+    data_publicacao: dpub,
     orcamento_previsto: parseFloat(document.getElementById('camp-orc-novo').value) || 0,
     obs: document.getElementById('camp-obs-novo').value.trim(),
   };
@@ -477,23 +551,55 @@ async function criarCampanha() {
 }
 
 async function salvarCampanha(id) {
+  var tipo = document.getElementById('camp-tipo-' + id).value;
+  var canal = document.getElementById('camp-canal-' + id).value;
+  var dplan = document.getElementById('camp-dplan-' + id).value || null;
+  var dpub = document.getElementById('camp-dpub-' + id).value || null;
   var payload = {
-    nome: document.getElementById('camp-nome-' + id).value.trim(),
-    tipo: document.getElementById('camp-tipo-' + id).value,
-    canal: document.getElementById('camp-canal-' + id).value,
-    status: document.getElementById('camp-status-' + id).value,
-    data_planejada: document.getElementById('camp-dplan-' + id).value || null,
-    data_publicacao: document.getElementById('camp-dpub-' + id).value || null,
-    responsavel: document.getElementById('camp-resp-' + id).value.trim(),
+    nome: gerarNomeCampanha_(tipo, canal, dplan),
+    tipo: tipo,
+    canal: canal,
+    status: dpub ? 'Publicada' : document.getElementById('camp-status-' + id).value,
+    data_planejada: dplan,
+    data_publicacao: dpub,
     orcamento_previsto: parseFloat(document.getElementById('camp-orc-' + id).value) || 0,
     obs: document.getElementById('camp-obs-' + id).value.trim(),
   };
-  if (!payload.nome) { alert('Informe o nome da campanha.'); return; }
   try {
     var r = await apiFetch(API_MKT + '/campanhas/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     if (!r.ok) { var j = await r.json().catch(function(){ return {}; }); alert('Erro ao salvar campanha: ' + (j.error || '')); return; }
     await loadAllData();
   } catch (e) { alert('Erro de conexão ao salvar campanha.'); }
+}
+
+async function enviarAnexoCampanha(rowId) {
+  var input = document.getElementById('camp-anexo-file-' + rowId);
+  var arquivo = input.files[0];
+  if (!arquivo) return;
+  if (arquivo.size > 10000000) { alert('Arquivo "' + arquivo.name + '" excede 10MB.'); input.value = ''; return; }
+  try {
+    var base64 = await new Promise(function(resolve, reject){
+      var reader = new FileReader();
+      reader.onload = function(ev){ resolve(ev.target.result.split(',')[1]); };
+      reader.onerror = function(){ reject(new Error('Falha ao ler o arquivo')); };
+      reader.readAsDataURL(arquivo);
+    });
+    var r = await apiFetch(API_MKT + '/campanhas/' + rowId + '/anexo', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ nome: arquivo.name, data: base64, mimeType: arquivo.type || 'application/octet-stream' })
+    });
+    if (!r.ok) { var j = await r.json().catch(function(){ return {}; }); alert('Erro ao enviar anexo: ' + (j.error || '')); return; }
+    await loadAllData();
+  } catch (e) { alert('Erro de conexão ao enviar anexo.'); }
+}
+
+async function excluirAnexoCampanha(rowId) {
+  if (!confirm('Remover o anexo desta campanha?')) return;
+  try {
+    var r = await apiFetch(API_MKT + '/campanhas/' + rowId + '/anexo', { method: 'DELETE' });
+    if (!r.ok) { var j = await r.json().catch(function(){ return {}; }); alert('Erro ao remover anexo: ' + (j.error || '')); return; }
+    await loadAllData();
+  } catch (e) { alert('Erro de conexão ao remover anexo.'); }
 }
 
 async function excluirCampanha(id) {
