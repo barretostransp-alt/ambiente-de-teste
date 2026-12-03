@@ -544,12 +544,11 @@ async function autoSalvarCampanha_(rowId) {
   };
   var original = rowId === 'novo' ? null : db.campanhas.find(function(x){ return x.id === rowId; });
   if (rowId !== 'novo' && !campanhaPayloadMudou_(payload, original)) return;
-  var statusOriginal = original ? original.status : null;
-  if (payload.status === 'Aprovada') {
-    if (statusOriginal !== 'Aprovada') payload.aprovado_por = localStorage.getItem('barretos_nome') || '';
-    // já estava Aprovada: mantém o aprovador original, não sobrescreve.
-  } else {
-    payload.aprovado_por = null;
+  // Aprovado por é permanente: uma vez preenchido, nenhuma troca de status
+  // depois apaga ou troca o nome registrado — só é gravado na primeira vez
+  // que o status vira Aprovada com o campo ainda vazio.
+  if (!(original && original.aprovado_por) && payload.status === 'Aprovada') {
+    payload.aprovado_por = localStorage.getItem('barretos_nome') || '';
   }
   showSaveBadge_(rowId, 'saving');
   try {
@@ -566,7 +565,7 @@ async function autoSalvarCampanha_(rowId) {
     if (idx !== -1) db.campanhas[idx] = Object.assign({}, db.campanhas[idx], registro);
     recolorirStatus_(rowId);
     var aprovCell = document.getElementById('camp-aprov-' + rowId);
-    if (aprovCell) aprovCell.innerHTML = registro.status === 'Aprovada' ? escHtml_(registro.aprovado_por || '') : '<span class="txt-dim">—</span>';
+    if (aprovCell) aprovCell.innerHTML = registro.aprovado_por ? escHtml_(registro.aprovado_por) : '<span class="txt-dim">—</span>';
     atualizarSelectCampanhas_();
     renderOrcamento();
     if (leadsCarregados) renderLeads();
@@ -598,7 +597,7 @@ function linhaCampanha_(c) {
     '<td><select class="form-input" id="camp-tipo-' + rowId + '" style="min-width:120px" onchange="autoSalvarCampanha_(\'' + rowId + '\')">' + selectOptions_(TIPOS_CAMPANHA, c.tipo) + '</select></td>' +
     '<td><select class="form-input" id="camp-canal-' + rowId + '" style="min-width:110px" onchange="autoSalvarCampanha_(\'' + rowId + '\')">' + selectOptions_(CANAIS, c.canal) + '</select></td>' +
     '<td><select class="form-input sel-status ' + classeStatus_(efetivo) + '" id="camp-status-' + rowId + '" style="min-width:110px" onchange="onCampoChange_(\'' + rowId + '\')">' + selectOptions_(STATUS_CAMPANHA, c.status || 'Rascunho') + '</select></td>' +
-    '<td id="camp-aprov-' + rowId + '">' + (c.status === 'Aprovada' ? escHtml_(c.aprovado_por || '') : '<span class="txt-dim">—</span>') + '</td>' +
+    '<td id="camp-aprov-' + rowId + '">' + (c.aprovado_por ? escHtml_(c.aprovado_por) : '<span class="txt-dim">—</span>') + '</td>' +
     '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px" onchange="onCampoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="date" id="camp-dpub-' + rowId + '" value="' + (c.data_publicacao || '') + '" style="min-width:130px" onchange="onDataPublicacaoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="number" step="0.01" id="camp-orc-' + rowId + '" value="' + (novo ? '' : Number(c.orcamento_previsto || 0)) + '" style="width:100px" onblur="autoSalvarCampanha_(\'' + rowId + '\')"></td>' +
