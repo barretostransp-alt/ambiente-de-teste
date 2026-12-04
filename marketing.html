@@ -120,6 +120,8 @@ select.form-input option{background:var(--surface2);color:var(--txt)}
 .sel-status.st-atrasada{background:var(--red-dim);border-color:var(--red-border);color:var(--red)}
 .sel-status.st-aprovada option, .sel-status.st-agendada option, .sel-status.st-publicada option, .sel-status.st-atrasada option{background:var(--surface2);color:var(--txt)}
 .anexo-link{font-size:11px;color:var(--gold);text-decoration:underline;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
+.legenda-input{resize:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;height:34px;line-height:18px;cursor:text}
+.legenda-input.expandida{position:absolute;top:0;left:0;z-index:50;white-space:pre-wrap;overflow:auto;height:120px;width:260px;resize:vertical;box-shadow:0 8px 24px rgba(0,0,0,.45);background:var(--surface3);cursor:auto}
 .save-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;margin-right:4px;vertical-align:middle;transition:opacity .4s;font-size:11px}
 .save-badge:empty{margin-right:0;width:0}
 .save-badge.saving{background:var(--blue-dim);color:var(--blue)}
@@ -601,7 +603,7 @@ function linhaCampanha_(c) {
     '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px" onchange="onCampoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="date" id="camp-dpub-' + rowId + '" value="' + (c.data_publicacao || '') + '" style="min-width:130px" onchange="onDataPublicacaoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="number" step="0.01" id="camp-orc-' + rowId + '" value="' + (novo ? '' : Number(c.orcamento_previsto || 0)) + '" style="width:100px" onblur="autoSalvarCampanha_(\'' + rowId + '\')"></td>' +
-    '<td><input class="form-input" id="camp-obs-' + rowId + '" value="' + (novo ? '' : (c.obs || '')) + '" placeholder="Legenda" style="min-width:110px" onblur="autoSalvarCampanha_(\'' + rowId + '\')"></td>' +
+    '<td style="position:relative"><textarea class="form-input legenda-input" rows="1" id="camp-obs-' + rowId + '" placeholder="Legenda" style="min-width:110px" onfocus="this.classList.add(\'expandida\')" onblur="this.classList.remove(\'expandida\'); autoSalvarCampanha_(\'' + rowId + '\')" onkeydown="if(event.key===\'Escape\')this.blur();">' + escHtml_(novo ? '' : (c.obs || '')) + '</textarea></td>' +
     '<td>' + anexoCelula_(c, rowId, novo) + '</td>' +
     '<td style="white-space:nowrap">' +
       '<span class="save-badge" id="camp-badge-' + rowId + '"></span>' +
