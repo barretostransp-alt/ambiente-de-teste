@@ -122,6 +122,16 @@ select.form-input option{background:var(--surface2);color:var(--txt)}
 .anexo-link{font-size:11px;color:var(--gold);text-decoration:underline;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
 .legenda-input{resize:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;height:34px;line-height:18px;cursor:text}
 .legenda-input.expandida{position:absolute;top:0;left:0;z-index:50;white-space:pre-wrap;overflow:auto;height:120px;width:260px;resize:vertical;box-shadow:0 8px 24px rgba(0,0,0,.45);background:var(--surface3);cursor:auto}
+/* Barra de rolagem horizontal em cima da tabela em vez de embaixo (truque
+   de inverter o container e o conteúdo), e mais grossa pra ser fácil de
+   clicar e arrastar. */
+.tbl-wrap-top{overflow-x:auto;transform:scaleY(-1)}
+.tbl-wrap-top table{transform:scaleY(-1)}
+.tbl-wrap-top::-webkit-scrollbar{height:14px}
+.tbl-wrap-top::-webkit-scrollbar-track{background:var(--surface2)}
+.tbl-wrap-top::-webkit-scrollbar-thumb{background:var(--border2);border-radius:7px;border:3px solid var(--surface2)}
+.tbl-wrap-top::-webkit-scrollbar-thumb:hover{background:var(--gold)}
+.tbl-wrap-top{scrollbar-width:auto;scrollbar-color:var(--border2) var(--surface2)}
 .save-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;margin-right:4px;vertical-align:middle;transition:opacity .4s;font-size:11px}
 .save-badge:empty{margin-right:0;width:0}
 .save-badge.saving{background:var(--blue-dim);color:var(--blue)}
@@ -185,7 +195,7 @@ body.tema-claro .material-card{background:#F8FAFC!important;border-color:#E2E8F0
           <span class="panel-title">Calendário de Marketing</span>
         </div>
         <div class="panel-body">
-          <div style="overflow-x:auto"><table class="tbl" id="tbl-campanhas">
+          <div class="tbl-wrap-top"><table class="tbl" id="tbl-campanhas">
             <thead><tr>
               <th>Tipo</th><th>Canal</th><th>Status</th><th>Aprovado por</th>
               <th>Data Planejada</th><th>Data Publicação</th>
