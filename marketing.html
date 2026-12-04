@@ -122,16 +122,17 @@ select.form-input option{background:var(--surface2);color:var(--txt)}
 .anexo-link{font-size:11px;color:var(--gold);text-decoration:underline;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
 .legenda-input{resize:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;height:34px;line-height:18px;cursor:text}
 .legenda-input.expandida{position:absolute;top:0;left:0;z-index:50;white-space:pre-wrap;overflow:auto;height:120px;width:260px;resize:vertical;box-shadow:0 8px 24px rgba(0,0,0,.45);background:var(--surface3);cursor:auto}
-/* Barra de rolagem horizontal em cima da tabela em vez de embaixo (truque
-   de inverter o container e o conteúdo), e mais grossa pra ser fácil de
-   clicar e arrastar. */
-.tbl-wrap-top{overflow-x:auto;transform:scaleY(-1)}
-.tbl-wrap-top table{transform:scaleY(-1)}
-.tbl-wrap-top::-webkit-scrollbar{height:14px}
-.tbl-wrap-top::-webkit-scrollbar-track{background:var(--surface2)}
-.tbl-wrap-top::-webkit-scrollbar-thumb{background:var(--border2);border-radius:7px;border:3px solid var(--surface2)}
-.tbl-wrap-top::-webkit-scrollbar-thumb:hover{background:var(--gold)}
-.tbl-wrap-top{scrollbar-width:auto;scrollbar-color:var(--border2) var(--surface2)}
+/* Barra de rolagem horizontal "espelho" em cima da tabela, sincronizada
+   via JS com o scroll de verdade (que continua embaixo, como qualquer
+   overflow-x normal) — mais fácil de alcançar e mais grossa que o padrão. */
+.tbl-top-scroll{overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:2px}
+.tbl-top-scroll > div{height:1px}
+.tbl-wrap-bottom{overflow-x:auto}
+.tbl-top-scroll::-webkit-scrollbar, .tbl-wrap-bottom::-webkit-scrollbar{height:14px}
+.tbl-top-scroll::-webkit-scrollbar-track, .tbl-wrap-bottom::-webkit-scrollbar-track{background:var(--surface2)}
+.tbl-top-scroll::-webkit-scrollbar-thumb, .tbl-wrap-bottom::-webkit-scrollbar-thumb{background:var(--border2);border-radius:7px;border:3px solid var(--surface2)}
+.tbl-top-scroll::-webkit-scrollbar-thumb:hover, .tbl-wrap-bottom::-webkit-scrollbar-thumb:hover{background:var(--gold)}
+.tbl-top-scroll, .tbl-wrap-bottom{scrollbar-width:auto;scrollbar-color:var(--border2) var(--surface2)}
 .save-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;margin-right:4px;vertical-align:middle;transition:opacity .4s;font-size:11px}
 .save-badge:empty{margin-right:0;width:0}
 .save-badge.saving{background:var(--blue-dim);color:var(--blue)}
@@ -195,7 +196,8 @@ body.tema-claro .material-card{background:#F8FAFC!important;border-color:#E2E8F0
           <span class="panel-title">Calendário de Marketing</span>
         </div>
         <div class="panel-body">
-          <div class="tbl-wrap-top"><table class="tbl" id="tbl-campanhas">
+          <div class="tbl-top-scroll" id="campanhas-top-scroll"><div id="campanhas-top-scroll-inner"></div></div>
+          <div class="tbl-wrap-bottom" id="campanhas-tbl-wrap"><table class="tbl" id="tbl-campanhas">
             <thead><tr>
               <th>Tipo</th><th>Canal</th><th>Status</th><th>Aprovado por</th>
               <th>Data Planejada</th><th>Data Publicação</th>
@@ -627,6 +629,36 @@ function renderCampanhas() {
     ? db.campanhas.map(linhaCampanha_).join('')
     : '<tr><td colspan="10" class="tbl-empty">Nenhuma campanha cadastrada</td></tr>';
   atualizarSelectCampanhas_();
+  sincronizarScrollTopoCampanhas_();
+}
+
+// Barra "espelho" em cima da tabela — só existe pra dar um alvo de scroll
+// mais alto na tela; o scroll real continua sendo o da própria tabela.
+var scrollTopoWireado_ = false;
+function sincronizarScrollTopoCampanhas_() {
+  var topo = document.getElementById('campanhas-top-scroll');
+  var topoInner = document.getElementById('campanhas-top-scroll-inner');
+  var wrap = document.getElementById('campanhas-tbl-wrap');
+  var tabela = document.getElementById('tbl-campanhas');
+  if (!topo || !wrap || !tabela) return;
+  topoInner.style.width = tabela.scrollWidth + 'px';
+  if (!scrollTopoWireado_) {
+    scrollTopoWireado_ = true;
+    var sincronizando = false;
+    topo.addEventListener('scroll', function(){
+      if (sincronizando) return;
+      sincronizando = true;
+      wrap.scrollLeft = topo.scrollLeft;
+      sincronizando = false;
+    });
+    wrap.addEventListener('scroll', function(){
+      if (sincronizando) return;
+      sincronizando = true;
+      topo.scrollLeft = wrap.scrollLeft;
+      sincronizando = false;
+    });
+    window.addEventListener('resize', sincronizarScrollTopoCampanhas_);
+  }
 }
 
 function adicionarLinhaCampanha() {
