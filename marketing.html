@@ -120,8 +120,9 @@ select.form-input option{background:var(--surface2);color:var(--txt)}
 .sel-status.st-atrasada{background:var(--red-dim);border-color:var(--red-border);color:var(--red)}
 .sel-status.st-aprovada option, .sel-status.st-agendada option, .sel-status.st-publicada option, .sel-status.st-atrasada option{background:var(--surface2);color:var(--txt)}
 .anexo-link{font-size:11px;color:var(--gold);text-decoration:underline;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:middle}
-.legenda-input{resize:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;height:34px;line-height:18px;cursor:text}
-.legenda-input.expandida{position:absolute;top:0;left:0;z-index:50;white-space:pre-wrap;overflow:auto;height:120px;width:260px;resize:vertical;box-shadow:0 8px 24px rgba(0,0,0,.45);background:var(--surface3);cursor:auto}
+.legenda-cell{display:block;min-width:110px;max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;padding:8px 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface2);font-size:13px;color:var(--txt);transition:border-color .15s}
+.legenda-cell:hover{border-color:var(--gold)}
+.legenda-cell.vazio{color:var(--txt-muted)}
 /* Barra de rolagem horizontal "espelho" em cima da tabela, sincronizada
    via JS com o scroll de verdade (que continua embaixo, como qualquer
    overflow-x normal) — mais fácil de alcançar e mais grossa que o padrão. */
@@ -327,6 +328,17 @@ body.tema-claro .material-card{background:#F8FAFC!important;border-color:#E2E8F0
   </div>
 </div>
 
+<!-- Modal: Legenda da campanha -->
+<div id="modal-legenda" class="modal-overlay" onclick="if(event.target===this) fecharModalLegenda_()">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div class="modal-title"><i class="ti ti-notes" style="color:var(--gold);margin-right:6px"></i>Legenda</div>
+      <button class="modal-close" onclick="fecharModalLegenda_()">×</button>
+    </div>
+    <textarea class="form-input" id="legenda-modal-texto" rows="8" placeholder="Legenda da campanha" style="resize:vertical;min-height:160px"></textarea>
+  </div>
+</div>
+
 <script>
 /* ═══════════════════════════════════════
    AUTH / API — mesmo padrão de todo módulo standalone
@@ -503,6 +515,32 @@ function onCampoChange_(rowId) {
   autoSalvarCampanha_(rowId);
 }
 
+var legendaRowIdAberta_ = null;
+function abrirModalLegenda_(rowId) {
+  legendaRowIdAberta_ = rowId;
+  var hidden = document.getElementById('camp-obs-' + rowId);
+  var textarea = document.getElementById('legenda-modal-texto');
+  textarea.value = hidden ? hidden.value : '';
+  document.getElementById('modal-legenda').classList.add('open');
+  setTimeout(function(){ textarea.focus(); }, 50);
+}
+
+function fecharModalLegenda_() {
+  if (!legendaRowIdAberta_) { document.getElementById('modal-legenda').classList.remove('open'); return; }
+  var rowId = legendaRowIdAberta_;
+  var texto = document.getElementById('legenda-modal-texto').value;
+  var hidden = document.getElementById('camp-obs-' + rowId);
+  var disp = document.getElementById('camp-obs-disp-' + rowId);
+  if (hidden) hidden.value = texto;
+  if (disp) {
+    disp.textContent = texto.trim() || 'Legenda';
+    disp.classList.toggle('vazio', !texto.trim());
+  }
+  document.getElementById('modal-legenda').classList.remove('open');
+  legendaRowIdAberta_ = null;
+  autoSalvarCampanha_(rowId);
+}
+
 function showSaveBadge_(rowId, state) {
   var badge = document.getElementById('camp-badge-' + rowId);
   if (!badge) return;
@@ -615,7 +653,8 @@ function linhaCampanha_(c) {
     '<td><input class="form-input" type="date" id="camp-dplan-' + rowId + '" value="' + (c.data_planejada || '') + '" style="min-width:130px" onchange="onCampoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="date" id="camp-dpub-' + rowId + '" value="' + (c.data_publicacao || '') + '" style="min-width:130px" onchange="onDataPublicacaoChange_(\'' + rowId + '\')"></td>' +
     '<td><input class="form-input" type="number" step="0.01" id="camp-orc-' + rowId + '" value="' + (novo ? '' : Number(c.orcamento_previsto || 0)) + '" style="width:100px" onblur="autoSalvarCampanha_(\'' + rowId + '\')"></td>' +
-    '<td style="position:relative"><textarea class="form-input legenda-input" rows="1" id="camp-obs-' + rowId + '" placeholder="Legenda" style="min-width:110px" onfocus="this.classList.add(\'expandida\')" onblur="this.classList.remove(\'expandida\'); autoSalvarCampanha_(\'' + rowId + '\')" onkeydown="if(event.key===\'Escape\')this.blur();">' + escHtml_(novo ? '' : (c.obs || '')) + '</textarea></td>' +
+    '<td><input type="hidden" id="camp-obs-' + rowId + '" value="' + escHtml_(novo ? '' : (c.obs || '')) + '">' +
+      '<div class="legenda-cell' + ((novo ? '' : (c.obs || '')) ? '' : ' vazio') + '" id="camp-obs-disp-' + rowId + '" onclick="abrirModalLegenda_(\'' + rowId + '\')">' + (escHtml_(novo ? '' : (c.obs || '')) || 'Legenda') + '</div></td>' +
     '<td>' + anexoCelula_(c, rowId, novo) + '</td>' +
     '<td style="white-space:nowrap">' +
       '<span class="save-badge" id="camp-badge-' + rowId + '"></span>' +
