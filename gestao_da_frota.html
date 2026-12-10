@@ -3571,15 +3571,16 @@ async function renderCredenciaisGov(){
   body.innerHTML=EMPRESAS_CRED_GOV.map(({valor,label})=>{
     const s=porEmpresa[valor]||{};
     const situacao = s.temToken&&s.temCpf&&s.temSenha
-      ? `<span style="color:var(--green,#2EBD85)">✓ configurado${s.atualizadoEm?' em '+new Date(s.atualizadoEm).toLocaleDateString('pt-BR'):''}</span>`
+      ? `<span style="color:var(--green,#2EBD85)">✓ configurado${s.titular?' — '+s.titular:''}${s.atualizadoEm?' em '+new Date(s.atualizadoEm).toLocaleDateString('pt-BR'):''}</span>`
       : '<span style="color:var(--txt-dim)">— não configurado</span>';
     return `<div style="border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <strong>${label}</strong>${situacao}
       </div>
       <div class="form-grid form-grid-2">
-        <input class="form-input" id="cg-token-${valor}" placeholder="Token Infosimples (deixe em branco pra manter)">
+        <input class="form-input" id="cg-titular-${valor}" placeholder="Nome do titular do login (quem tem acesso ao e-CRVsp)" value="${s.titular||''}">
         <input class="form-input" id="cg-cpf-${valor}" placeholder="CPF do login GOV.BR">
+        <input class="form-input" id="cg-token-${valor}" placeholder="Token Infosimples (deixe em branco pra manter)">
         <input class="form-input" type="password" id="cg-senha-${valor}" placeholder="Senha GOV.BR (deixe em branco pra manter)">
         <button class="btn btn-primary btn-sm" onclick="salvarCredenciaisGov('${valor}')"><i class="ti ti-device-floppy" style="font-size:13px"></i> Salvar</button>
       </div>
@@ -3587,13 +3588,14 @@ async function renderCredenciaisGov(){
   }).join('');
 }
 async function salvarCredenciaisGov(empresa){
+  const titular=document.getElementById(`cg-titular-${empresa}`).value.trim();
   const token=document.getElementById(`cg-token-${empresa}`).value.trim();
   const cpf=document.getElementById(`cg-cpf-${empresa}`).value.trim();
   const senha=document.getElementById(`cg-senha-${empresa}`).value;
   try{
     const r=await apiFetch(`${API_BASE}/frota/credenciais-gov/${encodeURIComponent(empresa)}`,{
       method:'PUT', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({token,cpf,senha}),
+      body:JSON.stringify({titular,token,cpf,senha}),
     });
     if(!r.ok){ const j=await r.json().catch(()=>({})); alert('Erro ao salvar: '+(j.error||'')); return; }
     await renderCredenciaisGov();
