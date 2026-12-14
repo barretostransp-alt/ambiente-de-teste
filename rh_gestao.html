@@ -8658,6 +8658,19 @@ if (!window.__BRH_NO_BOOT) {
    Empresas/Colaboradores deste RH novo; unificar os dois fica para
    outra etapa.
 ════════════════════════════════════════════════════════════ */
+function e(s){ return U.esc(s); }
+function fmtDataBR(iso){
+  if(!iso) return '';
+  var s = String(iso);
+  if (/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) {
+    var d = new Date(s);
+    if (!isNaN(d.getTime())) {
+      var p2 = function(n){ return String(n).padStart(2,'0'); };
+      return p2(d.getDate())+'/'+p2(d.getMonth()+1)+'/'+d.getFullYear();
+    }
+  }
+  var p = s.split('-'); return p.length===3 ? p[2]+'/'+p[1]+'/'+p[0] : s;
+}
 function fecharModalLegado(id){ document.getElementById(id).classList.remove('open'); }
 
 /* ── Colaboradores (cadastro paralelo, tabela "colaboradores" antiga) ── */
